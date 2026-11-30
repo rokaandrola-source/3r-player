@@ -1,0 +1,79 @@
+name: release
+
+# Tag a release:  git tag v1.0.0 && git push --tags
+# Builds the APK, publishes a GitHub Release, and refreshes the
+# update feed in docs/ (served by GitHub Pages).
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK parts
+        shell: bash {0}
+        run: |
+          SM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SM" --licenses > /dev/null 2>&1
+          "$SM" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Decode official keystore
+        run: |
+          mkdir -p keystore
+          echo "${{ secrets.R3_KEYSTORE_B64 }}" | base64 -d > keystore/r3player.jks
+          printf 'storeFile=keystore/r3player.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "${{ secrets.R3_STORE_PASS }}" "${{ secrets.R3_KEY_ALIAS }}" "${{ secrets.R3_KEY_PASS }}" > keystore.properties
+
+      - name: Build the app
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Stage APK
+        run: cp app/build/outputs/apk/release/app-release.apk 3R_Player.apk
+
+      - name: Refresh update feed
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          APK_SHA=$(sha256sum 3R_Player.apk | cut -d' ' -f1)
+          VC=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          python3 - "$TAG" "$REPO" "$APK_SHA" "$VC" "$VN" <<'PYEOF'
+          import json, sys
+          tag, repo, sha, vc, vn = sys.argv[1:6]
+          base = "https://github.com/%s/releases/download/%s" % (repo, tag)
+          json.dump({"versionCode": int(vc), "versionName": vn,
+                     "apkUrl": base + "/3R_Player.apk",
+                     "notes": "", "sha256": sha, "mandatory": False},
+                    open("docs/update.json", "w"), indent=2)
+          PYEOF
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            3R_Player.apk
+          generate_release_notes: true
+
+      - name: Commit updated feed
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          branch: main
+          commit_message: "chore: update feed for ${{ github.ref_name }}"
+          file_pattern: docs/update.json

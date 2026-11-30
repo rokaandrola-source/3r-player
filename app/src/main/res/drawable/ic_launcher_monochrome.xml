@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- headband -->
+    <path
+        android:pathData="M30,62 A24,24 0 0 1 78,62"
+        android:strokeColor="#FFC83D"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- left ear cup -->
+    <path
+        android:pathData="M26,58 L34,58 Q37,58 37,61 L37,77 Q37,80 34,80 L26,80 Q23,80 23,77 L23,61 Q23,58 26,58 Z"
+        android:fillColor="#FFC83D" />
+    <!-- right ear cup -->
+    <path
+        android:pathData="M74,58 L82,58 Q85,58 85,61 L85,77 Q85,80 82,80 L74,80 Q71,80 71,77 L71,61 Q71,58 74,58 Z"
+        android:fillColor="#FFC83D" />
+    <!-- play triangle -->
+    <path
+        android:pathData="M47,48 L47,76 L69,62 Z"
+        android:fillColor="#FFC83D" />
+</vector>
