@@ -41,7 +41,7 @@ jobs:
             "${{ secrets.R3_STORE_PASS }}" "${{ secrets.R3_KEY_ALIAS }}" "${{ secrets.R3_KEY_PASS }}" > keystore.properties
 
       - name: Build the app
-        run: gradle :app:assembleRelease --no-daemon
+        run: gradle :app:assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Pkotlin.daemon.jvmargs=-Xmx2g
 
       - name: Stage APK
         run: cp app/build/outputs/apk/release/app-release.apk 3R_Player.apk
