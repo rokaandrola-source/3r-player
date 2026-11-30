@@ -12,6 +12,12 @@ import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
 class R3Application : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        com.mohamedgamil.r3player.update.UpdateReminder.schedule(
+            this, "https://rokaandrola-source.github.io/3r-player/update.json", "3R Player")
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .crossfade(true)
