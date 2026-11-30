@@ -1,8 +1,8 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1.0",
-  "apkUrl": "https://github.com/rokaandrola-source/3r-player/releases/download/v1.1.0/3R_Player.apk",
+  "versionCode": 3,
+  "versionName": "1.1.1",
+  "apkUrl": "https://github.com/rokaandrola-source/3r-player/releases/download/v1.1.1/3R_Player.apk",
   "notes": "",
-  "sha256": "c97fd25cd21359c942ce86aeb02d6620a01f1a6dabee068f8619074337ef6711",
+  "sha256": "0e7d0699f816719d75dff62650ca2939ba920c51f5b7ac1dfd05ffe47c8ce570",
   "mandatory": false
 }
