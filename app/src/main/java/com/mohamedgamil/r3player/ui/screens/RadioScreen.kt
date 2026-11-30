@@ -2,6 +2,12 @@
 package com.mohamedgamil.r3player.ui.screens
 
 import android.net.Uri
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,7 +103,19 @@ fun RadioScreen(vm: PlayerViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.radio_title), color = r3.text, fontSize = 26.sp)
                 Text(stringResource(R.string.radio_subtitle), color = r3.subtleText, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             }
-            Icon(Icons.Rounded.Radio, null, tint = r3.primary, modifier = Modifier.size(34.dp))
+            // The radio graphic vibrates as if sound is coming out while a station plays.
+            val shake = rememberInfiniteTransition(label = "radioShake")
+            val shakeX by shake.animateFloat(-2.5f, 2.5f, infiniteRepeatable(tween(70, easing = LinearEasing), RepeatMode.Reverse), label = "x")
+            val shakeRot by shake.animateFloat(-5f, 5f, infiniteRepeatable(tween(90, easing = LinearEasing), RepeatMode.Reverse), label = "rot")
+            Icon(
+                Icons.Rounded.Radio, null, tint = r3.primary,
+                modifier = Modifier.size(34.dp).graphicsLayer {
+                    if (state.isPlaying) {
+                        translationX = shakeX.dp.toPx()
+                        rotationZ = shakeRot
+                    }
+                },
+            )
         }
 
         // ---- now playing card ----
@@ -104,7 +123,13 @@ fun RadioScreen(vm: PlayerViewModel = hiltViewModel()) {
             val playingThis = state.mediaId == current.url && state.isPlaying
             Column(Modifier.fillMaxWidth().padding(top = 16.dp).glass().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).glass(CircleShape, 1f))
+                    val dotPulse = rememberInfiniteTransition(label = "liveDot")
+                    val dotScale by dotPulse.animateFloat(0.7f, 1.5f, infiniteRepeatable(tween(450), RepeatMode.Reverse), label = "s")
+                    Box(
+                        Modifier.size(10.dp).graphicsLayer {
+                            if (playingThis) { scaleX = dotScale; scaleY = dotScale }
+                        }.clip(CircleShape).glass(CircleShape, 1f),
+                    )
                     Text(
                         stringResource(R.string.radio_live),
                         color = r3.primary, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp).weight(1f),

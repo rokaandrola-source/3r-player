@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,6 +149,8 @@ fun AppNav(externalIntent: android.content.Intent? = null, onExternalHandled: ()
     R3Background {
         val start = startRoute ?: return@R3Background
         Column(Modifier.fillMaxSize()) {
+            val showBars = route in barRoutes
+            if (showBars) TopBar(nav, route)
             Box(Modifier.weight(1f)) {
                 val openSettings: (() -> Unit)? =
                     if (route in barRoutes) ({ nav.navigate(Routes.SETTINGS) { launchSingleTop = true } }) else null
@@ -179,12 +185,10 @@ fun AppNav(externalIntent: android.content.Intent? = null, onExternalHandled: ()
                 }
                 }
             }
-            val showBars = route in barRoutes
             AnimatedVisibility(
                 visible = showBars && np.hasMedia,
                 enter = slideInVertically { it }, exit = slideOutVertically { it },
             ) { MiniPlayer(nav) }
-            if (showBars) BottomBar(nav, route)
         }
     }
 }
@@ -197,6 +201,11 @@ private fun MiniPlayer(nav: NavHostController) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
             .glass(RoundedCornerShape(22.dp), 1.4f)
+            .border(
+                1.dp,
+                Brush.linearGradient(listOf(Color(0xFF7C3AED).copy(alpha = 0.7f), Color(0xFF22D3EE).copy(alpha = 0.7f))),
+                RoundedCornerShape(22.dp),
+            )
             .clickable { nav.navigate(Routes.NOW_PLAYING) }
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
@@ -226,7 +235,7 @@ private fun MiniPlayer(nav: NavHostController) {
 }
 
 @Composable
-private fun BottomBar(nav: NavHostController, route: String?) {
+private fun TopBar(nav: NavHostController, route: String?) {
     val r3 = LocalR3.current
     data class Item(val route: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: Int)
     val items = listOf(
@@ -236,14 +245,19 @@ private fun BottomBar(nav: NavHostController, route: String?) {
         Item(Routes.SETTINGS, Icons.Rounded.Settings, R.string.nav_settings),
     )
     // Floating glass pill; the selected destination gets its own tinted capsule.
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(34.dp), 1.7f).padding(6.dp)) {
             items.forEach { it ->
                 val sel = route == it.route
                 val capsule = RoundedCornerShape(28.dp)
                 Column(
                     Modifier.weight(1f).clip(capsule)
-                        .then(if (sel) Modifier.background(r3.primary.copy(alpha = 0.38f), capsule) else Modifier)
+                        .then(
+                            if (sel) Modifier
+                                .shadow(14.dp, capsule, ambientColor = Color(0xFFA855F7), spotColor = Color(0xFFE044C8))
+                                .background(Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFE044C8))), capsule)
+                            else Modifier,
+                        )
                         .clickable {
                             if (!sel) nav.navigate(it.route) {
                                 popUpTo(Routes.LANDING) { saveState = true }

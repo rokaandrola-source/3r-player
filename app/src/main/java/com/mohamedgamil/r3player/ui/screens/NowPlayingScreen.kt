@@ -7,7 +7,9 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,9 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -47,6 +52,9 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,10 +72,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +108,13 @@ import com.mohamedgamil.r3player.ui.viewmodel.PlayerViewModel
 
 private enum class Panel { NONE, QUEUE, LYRICS }
 
+private val NeonBg = listOf(Color(0xFF0B0620), Color(0xFF231040), Color(0xFF0B0620))
+private val NeonPurple = Color(0xFFA855F7)
+private val NeonPink = Color(0xFFE044C8)
+private val NeonDeep = Color(0xFF7C3AED)
+private val NeonSubText = Color(0xFFB9A7E8)
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(nav: NavHostController) {
     val vm: PlayerViewModel = hiltViewModel()
@@ -110,6 +129,9 @@ fun NowPlayingScreen(nav: NavHostController) {
     var sleepDialog by remember { mutableStateOf(false) }
     var tagDialog by remember { mutableStateOf(false) }
     val frac = if (np.durationMs > 0) np.positionMs.toFloat() / np.durationMs else 0f
+    val audioManager = remember { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    val maxVol = remember { audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() }
+    var vol by remember { mutableFloatStateOf(audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat()) }
     val compact = r3.config.playerLayout == "compact"
     val sVm: SettingsViewModel = hiltViewModel()
     val st by sVm.settings.collectAsStateWithLifecycle()
@@ -122,8 +144,8 @@ fun NowPlayingScreen(nav: NavHostController) {
     }
     // Vinyl-style rotation for round artwork.
     var spinAngle by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(st.spinArt, st.artShape, np.isPlaying, r3.animScale) {
-        if (!(st.spinArt && st.artShape == "circle" && np.isPlaying && r3.animScale < 8f)) return@LaunchedEffect
+    LaunchedEffect(np.isPlaying, r3.animScale) {
+        if (!(np.isPlaying && r3.animScale < 8f)) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
             val n = withFrameNanos { it }
@@ -135,6 +157,8 @@ fun NowPlayingScreen(nav: NavHostController) {
     val pickLyrics = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.linkLyrics(uri) }
 
     Box(Modifier.fillMaxSize()) {
+        // Neon-glass backdrop (Mohamed's chosen look), always on for this screen.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(NeonBg)))
         if (r3.config.albumArtBackground && np.artUri != null) {
             AsyncImage(
                 model = np.artUri, contentDescription = null, contentScale = ContentScale.Crop,
@@ -147,31 +171,37 @@ fun NowPlayingScreen(nav: NavHostController) {
                 R3IconButton(Icons.Rounded.KeyboardArrowDown, { nav.popBackStack() }, description = stringResource(R.string.cd_back))
                 Spacer(Modifier.weight(1f))
                 if (sleep != null) Text("💤 " + LibraryOps.formatDuration(sleep!!), color = r3.primary, fontSize = 13.sp)
+                R3IconButton(
+                    if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, { vm.toggleFavorite() },
+                    tint = if (fav) NeonPink else Color.White, description = stringResource(R.string.favorites),
+                )
                 R3IconButton(Icons.Rounded.Edit, { tagDialog = true }, description = stringResource(R.string.edit_tags))
             }
 
             when (panel) {
                 Panel.NONE -> {
                     Spacer(Modifier.weight(0.3f))
-                    val ringOn = st.ringStyle != "off"
-                    val padDp = if (ringOn) 22f else 0f
-                    val circle = st.artShape == "circle"
-                    val artShape = when (st.artShape) {
-                        "circle" -> androidx.compose.foundation.shape.CircleShape
-                        "square" -> androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
-                        else -> r3.cardShape
-                    }
-                    val cornerDp = when (st.artShape) { "circle" -> 999f; "square" -> 6f; else -> r3.config.cardRadiusDp }
-                    Box(Modifier.fillMaxWidth(if (compact) 0.7f else 0.94f).aspectRatio(1f), contentAlignment = Alignment.Center) {
-                        com.mohamedgamil.r3player.ui.components.AudioRing(
-                            np.isPlaying, r3.primary, r3.accent, cornerDp, padDp,
-                            Modifier.fillMaxSize(), style = st.ringStyle, intensity = st.ringIntensity,
+                    // Neon hero: static frame (headphones, EQ bars, halo) + vinyl disc that spins
+                    // while playing and stops on pause. Album art fills the label when available.
+                    Box(Modifier.fillMaxWidth(if (compact) 0.8f else 0.98f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                        Image(painterResource(R.drawable.hero_frame), null, Modifier.fillMaxSize())
+                        if (st.ringStyle != "off") {
+                            com.mohamedgamil.r3player.ui.components.AudioRing(
+                                np.isPlaying, r3.primary, r3.accent, 999f, 0f,
+                                Modifier.align(androidx.compose.ui.BiasAlignment(0f, 0.12f)).fillMaxSize(0.76f), style = st.ringStyle, intensity = st.ringIntensity,
+                            )
+                        }
+                        Image(
+                            painterResource(R.drawable.hero_disc), null,
+                            Modifier.align(androidx.compose.ui.BiasAlignment(0f, 0.12f)).fillMaxSize(0.72f).graphicsLayer { rotationZ = spinAngle },
                         )
-                        ArtImage(
-                            np.artUri,
-                            Modifier.fillMaxSize().padding(padDp.dp).graphicsLayer { rotationZ = if (circle && st.spinArt) spinAngle else 0f },
-                            shape = artShape,
-                        )
+                        if (np.artUri != null) {
+                            ArtImage(
+                                np.artUri,
+                                Modifier.align(androidx.compose.ui.BiasAlignment(0f, 0.12f)).fillMaxSize(0.22f).graphicsLayer { rotationZ = spinAngle },
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                            )
+                        }
                     }
                     Spacer(Modifier.weight(0.3f))
                 }
@@ -199,32 +229,75 @@ fun NowPlayingScreen(nav: NavHostController) {
                 }
             }
 
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(np.title, color = r3.text, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(np.artist, color = r3.subtleText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                R3IconButton(
-                    if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, { vm.toggleFavorite() },
-                    tint = if (fav) r3.primary else r3.text, description = stringResource(R.string.favorites),
-                )
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(np.title, color = Color.White, fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(np.artist, color = NeonSubText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.height(8.dp))
-            R3Progress(frac, { vm.seekFraction(it) }, style = r3.config.progressStyle)
+            Slider(
+                value = frac.coerceIn(0f, 1f), onValueChange = { vm.seekFraction(it) },
+                colors = SliderDefaults.colors(activeTrackColor = NeonPink, inactiveTrackColor = Color.White.copy(alpha = 0.14f)),
+                thumb = {
+                    Box(
+                        Modifier.size(18.dp)
+                            .shadow(10.dp, androidx.compose.foundation.shape.CircleShape, ambientColor = NeonPink, spotColor = NeonPink)
+                            .background(Color.White, androidx.compose.foundation.shape.CircleShape),
+                    )
+                },
+            )
             Row(Modifier.fillMaxWidth()) {
                 Text(LibraryOps.formatDuration(np.positionMs), color = r3.subtleText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text(LibraryOps.formatDuration(np.durationMs), color = r3.subtleText, fontSize = 12.sp)
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                R3IconButton(Icons.Rounded.Shuffle, { vm.setShuffle(!np.shuffle) }, tint = if (np.shuffle) r3.primary else r3.text, description = stringResource(R.string.shuffle))
-                R3IconButton(Icons.Rounded.SkipPrevious, { vm.previous() }, size = 52, description = stringResource(R.string.cd_previous))
-                R3IconButton(if (np.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, { vm.togglePlay() }, size = 72, filled = true, description = stringResource(R.string.cd_play_pause))
-                R3IconButton(Icons.Rounded.SkipNext, { vm.next() }, size = 52, description = stringResource(R.string.cd_next))
-                R3IconButton(
-                    if (np.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, { vm.cycleRepeat() },
-                    tint = if (np.repeatMode != Player.REPEAT_MODE_OFF) r3.primary else r3.text, description = stringResource(R.string.repeat),
+                NeonCircle(46, { vm.setShuffle(!np.shuffle) }) {
+                    Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle), tint = if (np.shuffle) NeonPink else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                }
+                NeonCircle(58, { vm.previous() }) {
+                    Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.cd_previous), tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+                Box(
+                    Modifier.size(84.dp)
+                        .shadow(26.dp, androidx.compose.foundation.shape.CircleShape, ambientColor = NeonPurple, spotColor = NeonPink)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Brush.linearGradient(listOf(NeonDeep, NeonPink)))
+                        .clickable { vm.togglePlay() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (np.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        stringResource(R.string.cd_play_pause), tint = Color.White, modifier = Modifier.size(40.dp),
+                    )
+                }
+                NeonCircle(58, { vm.next() }) {
+                    Icon(Icons.Rounded.SkipNext, stringResource(R.string.cd_next), tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+                NeonCircle(46, { vm.cycleRepeat() }) {
+                    Icon(
+                        if (np.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        stringResource(R.string.repeat),
+                        tint = if (np.repeatMode != Player.REPEAT_MODE_OFF) NeonPink else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            // Volume slider (system music stream), matching the reference look.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.VolumeOff, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+                Slider(
+                    value = vol.coerceIn(0f, maxVol),
+                    onValueChange = {
+                        vol = it
+                        audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, it.roundToInt().coerceIn(0, maxVol.toInt()), 0)
+                    },
+                    valueRange = 0f..maxVol,
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    colors = SliderDefaults.colors(activeTrackColor = NeonPurple, inactiveTrackColor = Color.White.copy(alpha = 0.14f)),
+                    thumb = { Box(Modifier.size(14.dp).background(Color(0xFFD9B8FF), androidx.compose.foundation.shape.CircleShape)) },
                 )
+                Icon(Icons.Rounded.VolumeUp, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -336,4 +409,16 @@ private fun TagEditorDialog(mediaId: Long?, title: String, artist: String, onDis
         },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+
+@Composable
+private fun NeonCircle(sizeDp: Int, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(sizeDp.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.White.copy(alpha = 0.09f))
+            .border(1.dp, Color.White.copy(alpha = 0.25f), androidx.compose.foundation.shape.CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
