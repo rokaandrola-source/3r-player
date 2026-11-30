@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -156,6 +157,9 @@ fun NowPlayingScreen(nav: NavHostController) {
 
     val pickLyrics = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.linkLyrics(uri) }
 
+    // System back behaves like the down arrow: always lands on the main Home tab.
+    BackHandler { goHome(nav) }
+
     Box(Modifier.fillMaxSize()) {
         // Neon-glass backdrop (Mohamed's chosen look), always on for this screen.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(NeonBg)))
@@ -168,7 +172,7 @@ fun NowPlayingScreen(nav: NavHostController) {
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                R3IconButton(Icons.Rounded.KeyboardArrowDown, { nav.popBackStack() }, description = stringResource(R.string.cd_back))
+                R3IconButton(Icons.Rounded.KeyboardArrowDown, { goHome(nav) }, description = stringResource(R.string.cd_back))
                 Spacer(Modifier.weight(1f))
                 if (sleep != null) Text("💤 " + LibraryOps.formatDuration(sleep!!), color = r3.primary, fontSize = 13.sp)
                 R3IconButton(
@@ -421,4 +425,11 @@ private fun NeonCircle(sizeDp: Int, onClick: () -> Unit, content: @Composable ()
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/** Leave the player back to the main Home tab, even if the back stack lost it. */
+private fun goHome(nav: NavHostController) {
+    if (!nav.popBackStack(Routes.LANDING, inclusive = false)) {
+        nav.navigate(Routes.LANDING) { popUpTo(0) { inclusive = true } }
+    }
 }

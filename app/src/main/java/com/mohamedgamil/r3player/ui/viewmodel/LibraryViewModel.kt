@@ -136,7 +136,14 @@ class LibraryViewModel @Inject constructor(
     fun clearVideoSelection() { selectedVideos.value = emptySet() }
     fun selectAllVideos(ids: Collection<Long>) { selectedVideos.value = ids.toSet() }
 
-    fun playSongs(list: List<Song>, index: Int, shuffle: Boolean = false) = player.playSongs(list, index, shuffle)
+    fun playSongs(list: List<Song>, index: Int, shuffle: Boolean = false) {
+        // Record the play right away so "recently played" is correct even if the
+        // service-side transition callback is missed on some devices.
+        list.getOrNull(index)?.let { s ->
+            viewModelScope.launch { statsDao.increment(s.id, false, System.currentTimeMillis()) }
+        }
+        player.playSongs(list, index, shuffle)
+    }
     fun playNext(list: List<Song>) = player.addNext(list)
     fun addToQueue(list: List<Song>) = player.addToQueue(list)
 

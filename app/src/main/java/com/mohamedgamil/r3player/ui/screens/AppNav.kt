@@ -149,8 +149,6 @@ fun AppNav(externalIntent: android.content.Intent? = null, onExternalHandled: ()
     R3Background {
         val start = startRoute ?: return@R3Background
         Column(Modifier.fillMaxSize()) {
-            val showBars = route in barRoutes
-            if (showBars) TopBar(nav, route)
             Box(Modifier.weight(1f)) {
                 val openSettings: (() -> Unit)? =
                     if (route in barRoutes) ({ nav.navigate(Routes.SETTINGS) { launchSingleTop = true } }) else null
@@ -185,10 +183,12 @@ fun AppNav(externalIntent: android.content.Intent? = null, onExternalHandled: ()
                 }
                 }
             }
+            val showBars = route in barRoutes
             AnimatedVisibility(
                 visible = showBars && np.hasMedia,
                 enter = slideInVertically { it }, exit = slideOutVertically { it },
             ) { MiniPlayer(nav) }
+            if (showBars) BottomBar(nav, route)
         }
     }
 }
@@ -235,7 +235,7 @@ private fun MiniPlayer(nav: NavHostController) {
 }
 
 @Composable
-private fun TopBar(nav: NavHostController, route: String?) {
+private fun BottomBar(nav: NavHostController, route: String?) {
     val r3 = LocalR3.current
     data class Item(val route: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: Int)
     val items = listOf(
@@ -245,7 +245,7 @@ private fun TopBar(nav: NavHostController, route: String?) {
         Item(Routes.SETTINGS, Icons.Rounded.Settings, R.string.nav_settings),
     )
     // Floating glass pill; the selected destination gets its own tinted capsule.
-    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(34.dp), 1.7f).padding(6.dp)) {
             items.forEach { it ->
                 val sel = route == it.route
