@@ -496,6 +496,12 @@
     <string name="update_none">عندك أحدث إصدار</string>
     <string name="update_failed">تعذر التحقق من التحديثات. تأكد من الإنترنت.</string>
     <string name="update_downloading">جاري تحميل التحديث…</string>
+    <string name="update_cancel">إلغاء</string>
+    <string name="update_retry">إعادة المحاولة</string>
+    <string name="update_close">إغلاق</string>
+    <string name="update_download_failed">فشل التحميل</string>
+    <string name="update_progress">%1$d%%  •  %2$s من %3$s ميجا</string>
+    <string name="update_progress_unknown">تم تنزيل %1$s ميجا</string>
     <string name="update_install">تثبيت</string>
     <string name="support_dev">ادعم المطور</string>
     <string name="support_subtitle">التطبيق مجاني — دعمك يخليني أكمل</string>

@@ -77,41 +77,100 @@ object Updater {
         }
     }
 
-    /** Download with sha256 verification, then hand the APK to the system installer. */
-    fun downloadAndInstall(c: Context, info: Info, onProgress: (String) -> Unit, onError: () -> Unit) {
+    data class Progress(val downloaded: Long, val total: Long)
+
+    /** A download in flight; cancel() stops the transfer and deletes the partial file. */
+    class DownloadTask internal constructor() {
+        @Volatile internal var conn: HttpURLConnection? = null
+        @Volatile internal var cancelled = false
+
+        fun cancel() {
+            cancelled = true
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private class Cancelled : Exception()
+    private class Failed(message: String) : Exception(message)
+
+    /** Download with live progress and sha256 verification, then hand the APK to the system installer. */
+    fun downloadAndInstall(
+        c: Context,
+        info: Info,
+        onProgress: (Progress) -> Unit,
+        onError: (String) -> Unit,
+    ): DownloadTask {
         val app = c.applicationContext
+        val task = DownloadTask()
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
+            val file = File(app.cacheDir, "update.apk")
+            try {
+                withContext(Dispatchers.IO) {
                     val con = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 15000; readTimeout = 30000
                     }
-                    val out = File(app.cacheDir, "update.apk")
-                    con.inputStream.use { it.copyTo(out.outputStream()) }
-                    con.disconnect()
-                    if (info.sha256.isNotBlank()) {
+                    task.conn = con
+                    try {
+                        val code = con.responseCode
+                        if (code != 200) throw Failed("HTTP $code")
+                        val total = con.contentLengthLong
+                        var got = 0L
+                        var lastPost = 0L
                         val digest = MessageDigest.getInstance("SHA-256")
-                        out.inputStream().use { s ->
-                            val buf = ByteArray(65536)
-                            while (true) { val n = s.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+                        con.inputStream.use { input ->
+                            file.outputStream().use { out ->
+                                val buf = ByteArray(32768)
+                                while (true) {
+                                    if (task.cancelled) throw Cancelled()
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                    digest.update(buf, 0, n)
+                                    got += n
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastPost > 120) {
+                                        lastPost = now
+                                        val g = got; val t = total
+                                        withContext(Dispatchers.Main) { onProgress(Progress(g, t)) }
+                                    }
+                                }
+                            }
                         }
-                        val hex = digest.digest().joinToString("") { "%02x".format(it) }
-                        if (!hex.equals(info.sha256, ignoreCase = true)) { out.delete(); return@runCatching false }
+                        if (task.cancelled) throw Cancelled()
+                        val g = got
+                        val t = if (total > 0) total else got
+                        withContext(Dispatchers.Main) { onProgress(Progress(g, t)) }
+                        if (total > 0 && got < total) throw Failed("Download stopped early")
+                        if (info.sha256.isNotBlank()) {
+                            val hex = digest.digest().joinToString("") { "%02x".format(it) }
+                            if (!hex.equals(info.sha256, ignoreCase = true)) throw Failed("File check failed (sha256)")
+                        }
+                    } finally {
+                        try { con.disconnect() } catch (_: Exception) {}
+                        task.conn = null
                     }
-                    true
-                }.getOrDefault(false)
+                }
+                if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+                    app.startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    return@launch
+                }
+                val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+                app.startActivity(
+                    Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Cancelled) {
+                file.delete()
+            } catch (e: Exception) {
+                file.delete()
+                if (task.cancelled) return@launch
+                val msg = e.message ?: e.toString()
+                withContext(Dispatchers.Main) { onError(msg) }
             }
-            if (!ok) { onError(); return@launch }
-            if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
-                app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return@launch
-            }
-            val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", File(app.cacheDir, "update.apk"))
-            app.startActivity(
-                Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            onProgress("")
         }
+        return task
     }
 }

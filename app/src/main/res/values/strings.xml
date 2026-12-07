@@ -496,6 +496,12 @@
     <string name="update_none">You have the latest version</string>
     <string name="update_failed">Could not check for updates. Check the internet.</string>
     <string name="update_downloading">Downloading the update…</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_close">Close</string>
+    <string name="update_download_failed">Download failed</string>
+    <string name="update_progress">%1$d%%  •  %2$s / %3$s MB</string>
+    <string name="update_progress_unknown">%1$s MB downloaded</string>
     <string name="update_install">Install</string>
     <string name="support_dev">Support the Developer</string>
     <string name="support_subtitle">The app is free — your support keeps it going</string>

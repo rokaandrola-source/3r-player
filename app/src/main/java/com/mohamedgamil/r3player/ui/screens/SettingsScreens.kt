@@ -449,6 +449,9 @@ private fun UpdateCheckRow() {
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<Updater.Info?>(null) }
+    var progress by remember { mutableStateOf<Updater.Progress?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var task by remember { mutableStateOf<Updater.DownloadTask?>(null) }
     Row(
         Modifier.fillMaxWidth().clickable(enabled = !checking) {
             checking = true
@@ -478,12 +481,34 @@ private fun UpdateCheckRow() {
         UpdateDialog(
             info = upd,
             downloading = downloading,
+            progress = progress,
+            error = error,
             onUpdate = {
+                error = null
+                progress = null
                 downloading = true
-                Updater.downloadAndInstall(ctx, upd, { downloading = false; info = null }, { downloading = false })
+                task = Updater.downloadAndInstall(
+                    ctx, upd,
+                    onProgress = { progress = it },
+                    onError = { downloading = false; error = it },
+                )
+            },
+            onCancel = {
+                task?.cancel()
+                task = null
+                downloading = false
+                progress = null
+                error = null
+                info = null
             },
             onLater = { Updater.snooze(ctx); info = null },
-            onDismiss = { if (!downloading) info = null },
+            onDismiss = {
+                if (!downloading) {
+                    info = null
+                    error = null
+                    progress = null
+                }
+            },
         )
     }
 }

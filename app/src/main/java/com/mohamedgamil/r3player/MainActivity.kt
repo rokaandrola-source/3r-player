@@ -80,17 +80,42 @@ class MainActivity : AppCompatActivity() {
                     // Optional self-update: silent check at most twice a day; the user can always decline.
                     var updateInfo by remember { mutableStateOf<Updater.Info?>(null) }
                     var downloading by remember { mutableStateOf(false) }
+                    var updateProgress by remember { mutableStateOf<Updater.Progress?>(null) }
+                    var updateError by remember { mutableStateOf<String?>(null) }
+                    var updateTask by remember { mutableStateOf<Updater.DownloadTask?>(null) }
                     LaunchedEffect(Unit) { Updater.autoCheck(this@MainActivity) { updateInfo = it } }
                     updateInfo?.let { info ->
                         UpdateDialog(
                             info = info,
                             downloading = downloading,
+                            progress = updateProgress,
+                            error = updateError,
                             onUpdate = {
+                                updateError = null
+                                updateProgress = null
                                 downloading = true
-                                Updater.downloadAndInstall(this@MainActivity, info, { downloading = false; updateInfo = null }, { downloading = false })
+                                updateTask = Updater.downloadAndInstall(
+                                    this@MainActivity, info,
+                                    onProgress = { updateProgress = it },
+                                    onError = { downloading = false; updateError = it },
+                                )
+                            },
+                            onCancel = {
+                                updateTask?.cancel()
+                                updateTask = null
+                                downloading = false
+                                updateProgress = null
+                                updateError = null
+                                updateInfo = null
                             },
                             onLater = { Updater.snooze(this@MainActivity); updateInfo = null },
-                            onDismiss = { if (!downloading) updateInfo = null },
+                            onDismiss = {
+                                if (!downloading) {
+                                    updateInfo = null
+                                    updateError = null
+                                    updateProgress = null
+                                }
+                            },
                         )
                     }
                 }
